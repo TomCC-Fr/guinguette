@@ -1,3 +1,4 @@
+import { getStaffRole } from "@/lib/staff-auth";
 import { createServerClient } from "@/lib/supabase-server";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
@@ -7,6 +8,9 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 const CONTACT_PHONE = "02 41 93 39 00";
 
 export async function POST(req: Request) {
+  if ((await getStaffRole()) !== "admin") {
+    return NextResponse.json({ error: "Accès interdit." }, { status: 403 });
+  }
   const supabase = await createServerClient();
 
   const { id } = await req.json();

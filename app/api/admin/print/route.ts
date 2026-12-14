@@ -1,7 +1,11 @@
+import { getStaffRole } from "@/lib/staff-auth";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase-server";
 
 export async function GET(req: Request) {
+  if ((await getStaffRole()) !== "admin") {
+    return NextResponse.json({ error: "Accès interdit." }, { status: 403 });
+  }
   const { searchParams } = new URL(req.url);
 
   const date = searchParams.get("date");

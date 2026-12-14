@@ -1,3 +1,4 @@
+import { getStaffRole } from "@/lib/staff-auth";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -6,6 +7,9 @@ function getDayOfWeek(dateString: string) {
 }
 
 export async function POST(req: Request) {
+  if ((await getStaffRole()) !== "admin") {
+    return NextResponse.json({ error: "Accès interdit." }, { status: 403 });
+  }
   try {
     const body = await req.json();
 

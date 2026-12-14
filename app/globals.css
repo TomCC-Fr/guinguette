@@ -176,3 +176,31 @@
 html {
   scroll-behavior: smooth;
 }
+
+/* ─── TOUCHE CHALEUREUSE ─── */
+:root {
+  --color-terracotta:       oklch(0.62 0.14 45);
+  --color-terracotta-light: oklch(0.95 0.04 60);
+}
+
+/* Guirlande : scintillement doux */
+.guirlande-bulb {
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.55; }
+}
+
+/* Défilement horizontal au doigt (mobile) sans barre visible */
+.scroll-strip {
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.scroll-strip::-webkit-scrollbar { display: none; }
+.scroll-strip > * { scroll-snap-align: start; }
+
+@media (prefers-reduced-motion: reduce) {
+  .guirlande-bulb, .animate-bounce { animation: none; }
+}

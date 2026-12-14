@@ -16,7 +16,7 @@ export default async function PlanningPage() {
 
   const today = new Date().toISOString().split("T")[0];
   const upcoming = events?.filter((e) => e.date >= today) || [];
-  const past     = events?.filter((e) => e.date < today)  || [];
+  const past     = (events?.filter((e) => e.date < today) || []).reverse();
 
   if (!FEATURES.PLANNING) redirect("/");
 
@@ -71,9 +71,18 @@ export default async function PlanningPage() {
           </h2>
 
           {upcoming.length === 0 && (
-            <p className="font-body italic" style={{ color: "oklch(0.60 0.02 60)" }}>
-              Aucun événement programmé pour le moment.
-            </p>
+            <div className="rounded-2xl px-6 py-8 text-center space-y-2"
+              style={{ backgroundColor: "var(--color-terracotta-light)", border: "1px solid oklch(0.90 0.03 60)" }}>
+              <p className="font-display text-lg uppercase tracking-wide" style={{ color: "oklch(0.15 0.02 60)" }}>
+                La programmation arrive bientôt 🎶
+              </p>
+              <p className="font-body text-sm" style={{ color: "oklch(0.45 0.02 60)" }}>
+                Suivez-nous sur{" "}
+                <a href="https://www.instagram.com/guinguetteperechapuis/" target="_blank" rel="noopener noreferrer"
+                  className="underline font-semibold" style={{ color: "oklch(0.58 0.13 148)" }}>Instagram</a>{" "}
+                pour découvrir les premiers concerts.
+              </p>
+            </div>
           )}
 
           {upcoming.map((event, index) => {
@@ -192,23 +201,37 @@ export default async function PlanningPage() {
 
         {/* ── ÉVÉNEMENTS PASSÉS ── */}
         {past.length > 0 && (
-          <section className="mt-32 space-y-10">
+          <section className="mt-20 md:mt-32 space-y-10">
             <h2 className="font-display text-xl uppercase tracking-widest"
               style={{ color: "oklch(0.65 0.02 60)" }}>
-              Événements passés
+              Souvenirs de la saison
             </h2>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
               {past.map((event) => (
-                <div key={event.id} className="p-5 rounded-xl space-y-2"
-                  style={{ backgroundColor: "oklch(0.95 0.01 80)", border: "1px solid oklch(0.90 0.01 80)" }}>
-                  <p className="font-body text-xs" style={{ color: "oklch(0.65 0.02 60)" }}>
-                    {new Date(event.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
-                  </p>
-                  <h3 className="font-display text-base uppercase tracking-wide"
-                    style={{ color: "oklch(0.45 0.02 60)" }}>
-                    {event.title}
-                  </h3>
-                </div>
+                <figure key={event.id} className="space-y-2">
+                  <div className="relative aspect-[3/4] overflow-hidden rounded-xl shadow-sm group"
+                    style={{ backgroundColor: "oklch(0.94 0.01 80)" }}>
+                    {event.image_file ? (
+                      <Image src={`/events/${event.image_file}`} alt={event.title} fill
+                        sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
+                        className="object-cover transition duration-700 group-hover:scale-105" />
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center p-4 text-center font-display uppercase tracking-wide"
+                        style={{ color: "oklch(0.55 0.02 60)" }}>
+                        {event.title}
+                      </div>
+                    )}
+                  </div>
+                  <figcaption className="px-1">
+                    <p className="font-body text-xs" style={{ color: "oklch(0.60 0.02 60)" }}>
+                      {new Date(event.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
+                    </p>
+                    <h3 className="font-display text-sm md:text-base uppercase tracking-wide leading-snug"
+                      style={{ color: "oklch(0.30 0.02 60)" }}>
+                      {event.title}
+                    </h3>
+                  </figcaption>
+                </figure>
               ))}
             </div>
           </section>

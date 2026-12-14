@@ -4,6 +4,7 @@ import Link from "next/link";
 import AddReservationForm from "./AddReservationForm";
 import EditableRow from "./EditableRow";
 import CapacityBlock from "./CapacityBlock";
+import { getStaffRole } from "@/lib/staff-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function AdminPage({
     data: { session },
   } = await supabase.auth.getSession();
 
-  if (!session) {
+  if (!session || (await getStaffRole()) !== "admin") {
     redirect("/login");
   }
 

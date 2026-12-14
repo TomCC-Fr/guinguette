@@ -1,3 +1,4 @@
+import { getStaffRole } from "@/lib/staff-auth";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -5,6 +6,9 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 // GET
 // =========================
 export async function GET() {
+  if ((await getStaffRole()) !== "admin") {
+    return NextResponse.json({ error: "Accès interdit." }, { status: 403 });
+  }
   const { data, error } = await supabaseAdmin
     .from("capacity_rules")
     .select("*")
@@ -21,6 +25,9 @@ export async function GET() {
 // POST (UPDATE)
 // =========================
 export async function POST(req: Request) {
+  if ((await getStaffRole()) !== "admin") {
+    return NextResponse.json({ error: "Accès interdit." }, { status: 403 });
+  }
   const body = await req.json();
 
   const { id, max_capacity } = body;

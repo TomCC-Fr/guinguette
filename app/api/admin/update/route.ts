@@ -1,7 +1,11 @@
+import { getStaffRole } from "@/lib/staff-auth";
 import { createServerClient } from "@/lib/supabase-server";
 import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
+  if ((await getStaffRole()) !== "admin") {
+    return NextResponse.json({ error: "Accès interdit." }, { status: 403 });
+  }
   const supabase = await createServerClient();
   const body = await req.json();
 
