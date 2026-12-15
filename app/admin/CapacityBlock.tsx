@@ -53,7 +53,7 @@ export default function CapacityBlock() {
   }
 
   return (
-    <div className="bg-stone-50 p-6 rounded-2xl">
+    <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
 
       {/* HEADER */}
       <div
@@ -61,7 +61,7 @@ export default function CapacityBlock() {
         className="flex justify-between items-center cursor-pointer"
       >
         <h2 className="text-lg font-semibold">
-          Gestion des capacités
+          Capacités par jour (couverts max. en ligne)
         </h2>
         <span>{open ? "▲" : "▼"}</span>
       </div>

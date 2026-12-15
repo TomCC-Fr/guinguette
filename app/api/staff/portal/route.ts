@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase-server";
 import { getStaffRole } from "@/lib/staff-auth";
+import { dropExtrasWithShift } from "@/lib/staff-extras";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export async function GET() {
       ...slotById.get(item.slot_id), id: `extra-${item.slot_id}`, kind: "extra", extra_status: "pending",
       notes: slotById.get(item.slot_id)?.description ?? null,
     })),
-    ...(assignedResult.data ?? []).map((slot) => ({
+    ...(await dropExtrasWithShift(supabase, assignedResult.data ?? [], () => employee.id)).map((slot) => ({
       ...slot, id: `extra-${slot.id}`, kind: "extra", extra_status: "approved", notes: slot.description,
     })),
   ].filter((slot: any) => slot.starts_at && slot.ends_at);

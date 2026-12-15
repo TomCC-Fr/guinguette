@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase-server";
 import { getStaffRole } from "@/lib/staff-auth";
 import { Resend } from "resend";
+import { dropExtrasWithShift, extraShiftNote } from "@/lib/staff-extras";
 
 export const dynamic = "force-dynamic";
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -94,7 +95,8 @@ export async function GET() {
       ]);
       if (shiftResult.error) throw new Error(shiftResult.error.message);
       if (assignedResult.error) throw new Error(assignedResult.error.message);
-      const planned = [...(shiftResult.data ?? []), ...(assignedResult.data ?? [])]
+      const legacyExtras = await dropExtrasWithShift(supabase, assignedResult.data ?? [], () => request.employee_id);
+      const planned = [...(shiftResult.data ?? []), ...legacyExtras]
         .filter((item) => item.id !== slot.id && overlaps(item.starts_at, item.ends_at, new Date(from), new Date(to)))
         .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
       const previous = planned.filter((item) => new Date(item.ends_at).getTime() <= new Date(slot.starts_at).getTime()).at(-1) ?? null;
@@ -172,6 +174,15 @@ export async function PATCH(request: Request) {
       if (slotError || !assignedSlot) {
         await supabase.from("staff_extra_requests").update({ status: "pending", reviewed_by: null, reviewed_at: null }).eq("id", staffRequest.id);
         return NextResponse.json({ error: slotError?.message || "Le créneau a déjà été attribué à un autre salarié." }, { status: 409 });
+      }
+      // L'extra devient un horaire publié : il apparaît au planning et ses heures pourront être déclarées.
+      const { data: fullSlot } = await supabase.from("staff_extra_slots").select("starts_at, ends_at, description").eq("id", staffRequest.slot_id).single();
+      if (fullSlot) {
+        const { error: shiftError } = await supabase.from("staff_shifts").insert({
+          employee_id: staffRequest.employee_id, starts_at: fullSlot.starts_at, ends_at: fullSlot.ends_at,
+          status: "published", notes: extraShiftNote(fullSlot.description), created_by: user?.id ?? null,
+        });
+        if (shiftError) console.error("Création de l'horaire extra impossible :", shiftError.message);
       }
     }
     if (body.status === "approved") {

@@ -160,7 +160,7 @@ export default function EmployeePortal() {
     if (shift.kind === "extra") {
       const pending = shift.extra_status === "pending";
       return <article key={shift.id} className={`w-full rounded-lg border p-2 text-left ${pending ? "border-amber-300 bg-amber-50" : "border-sky-200 bg-sky-50"} ${mobile ? "rounded-xl p-4" : ""}`}>
-        <div className="flex flex-wrap items-center justify-between gap-1"><span className={`text-xs font-bold tabular-nums ${pending ? "text-amber-950" : "text-sky-950"}`}>{formatRange(shift.starts_at, shift.ends_at)}</span><span className={`rounded-full px-2 py-0.5 text-[6px] font-semibold ${pending ? "bg-amber-200 text-amber-950" : "bg-sky-200 text-sky-950"}`}>{pending ? "Extra · en attente" : "Extra · accepté"}</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-1"><span className={`text-xs font-bold tabular-nums ${pending ? "text-amber-950" : "text-sky-950"}`}>{formatRange(shift.starts_at, shift.ends_at)}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${pending ? "bg-amber-200 text-amber-950" : "bg-sky-200 text-sky-950"}`}>{pending ? "Extra · en attente" : "Extra · accepté"}</span></div>
         {shift.notes && <p className="mt-1 break-words text-[11px] leading-snug text-stone-600">{shift.notes}</p>}
       </article>;
     }
@@ -172,12 +172,12 @@ export default function EmployeePortal() {
       <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="text-xs font-bold tabular-nums text-emerald-950">{formatRange(shift.starts_at, shift.ends_at)}</span>
         {entry && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusStyle[entry.status] ?? "bg-stone-100 text-stone-700"}`}>{label}</span>}
-        {!entry && isPast && <span className="text-[6px] font-semibold text-emerald-800">Cliquer pour modifier</span>}
+        {!entry && isPast && <span className="text-[11px] font-semibold text-emerald-800">Déclarer mes heures →</span>}
       </div>
       {shift.notes && <p className="mt-1 break-words text-[11px] leading-snug text-stone-600">{shift.notes}</p>}
       {entry?.status === "rejected" && entry.admin_note && <p className="mt-1 text-[11px] text-rose-800">À corriger : {entry.admin_note}</p>}
       {entry?.status === "approved" && <p className="mt-1 text-[11px] text-emerald-800">Heures réelles : {formatRange(entry.actual_starts_at, entry.actual_ends_at)}</p>}
-      {isPast && <p className="mt-1 text-[6px] text-stone-500">{entry?.status === "pending" ? "Déclaration en cours de validation" : entry?.status === "approved" ? "Déclaration validée" : entry?.status === "rejected" ? "Cliquer pour corriger":""}</p>}
+      {isPast && <p className="mt-1 text-[11px] text-stone-500">{entry?.status === "pending" ? "Déclaration en cours de validation" : entry?.status === "approved" ? "Déclaration validée" : entry?.status === "rejected" ? "Cliquer pour corriger":""}</p>}
     </button>;
   };
 
@@ -221,7 +221,7 @@ export default function EmployeePortal() {
           <h2 className="text-xl font-semibold text-stone-900">Créneaux supplémentaires</h2>
           <p className="mt-1 text-sm text-stone-500">Tu peux demander à prendre un service extra en plus :</p>
           {loading ? <p className="py-6 text-sm text-stone-500">Chargement…</p> : data.slots.length === 0 ? <p className="py-6 text-sm text-stone-500">Aucun créneau supplémentaire ouvert actuellement.</p> : <div className="mt-4 space-y-3">{data.slots.map((slot) => <article key={slot.id} className="rounded-xl border border-stone-200 p-4">
-            <p className="font-semibold capitalize text-stone-900">{dateFormat.format(new Date(slot.starts_at))}</p><p className="mt-1 text-sm text-stone-600">{formatRange(slot.starts_at, slot.ends_at)}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold capitalize text-stone-900">{dateFormat.format(new Date(slot.starts_at))}</p>{slot.department && <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">{slot.department === "cuisine" ? "Cuisine" : "Salle"}</span>}</div><p className="mt-1 text-sm text-stone-600">{formatRange(slot.starts_at, slot.ends_at)}</p>
             {slot.description && <p className="mt-1 text-sm text-stone-500">{slot.description}</p>}
             <button disabled={requestedIds.has(slot.id) || busy === slot.id} onClick={() => void requestSlot(slot.id)} className="mt-3 rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-300">{requestedIds.has(slot.id) ? "Demande déjà envoyée" : busy === slot.id ? "Envoi…" : "Demander ce créneau"}</button>
           </article>)}</div>}

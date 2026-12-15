@@ -9,10 +9,6 @@ export async function POST(req: Request) {
   const supabase = await createServerClient();
   const { id, processed } = await req.json();
 
-  await supabase
-    .from("reservations")
-    .update({ processed })
-    .eq("id", id);
 
   const { error } = await supabase
     .from("reservations")

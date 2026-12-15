@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 type Employee = { id: string; first_name: string; last_name: string; is_active: boolean };
@@ -9,7 +9,7 @@ type Shift = {
   status: "draft" | "published" | "cancelled"; notes: string | null;
 };
 type ExtraShift = { id: string; employee_id: string; starts_at: string; ends_at: string; status: "assigned"; description: string | null };
-type Props = { initialWeek: string; employees: Employee[]; shifts: Shift[]; extras: ExtraShift[] };
+type Props = { initialWeek: string; employees: Employee[]; shifts: Shift[]; previousShifts: Shift[]; extras: ExtraShift[] };
 
 const START_HOUR = 8;
 const END_HOUR = 27; // Jusqu’à 03:00 pour les services qui se terminent après minuit.
@@ -26,9 +26,11 @@ const timeValue = (iso: string) => {
 const minutesOfDay = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
 const weekLabel = (start: Date) => `${start.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} – ${plusDays(start, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
 
-export default function StaffCalendar({ initialWeek, employees, shifts, extras }: Props) {
+export default function StaffCalendar({ initialWeek, employees, shifts, previousShifts, extras }: Props) {
   const router = useRouter();
-  const [week, setWeek] = useState(initialWeek);
+  const week = initialWeek;
+  const [navigating, startNavigation] = useTransition();
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Shift | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +41,54 @@ export default function StaffCalendar({ initialWeek, employees, shifts, extras }
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => plusDays(weekStart, i)), [weekStart]);
   const employeeColors = useMemo(() => new Map(employees.map((employee, i) => [employee.id, COLORS[i % COLORS.length]])), [employees]);
   const totalHeight = (END_HOUR - START_HOUR) * HOUR_HEIGHT;
+
+  // Les données viennent du serveur : changer de semaine = recharger la page avec ?semaine=
+  function goToWeek(date: Date) {
+    setNotice(null);
+    startNavigation(() => router.push(`/admin/planning?semaine=${dateKey(date)}`));
+  }
+
+  const weekKeys = useMemo(() => new Set(days.map(dateKey)), [days]);
+  const weekShifts = useMemo(() => shifts.filter((shift) => weekKeys.has(dateKey(new Date(shift.starts_at)))), [shifts, weekKeys]);
+  const drafts = weekShifts.filter((shift) => shift.status === "draft");
+  const previousWeekShifts = useMemo(() => {
+    const keys = new Set(Array.from({ length: 7 }, (_, i) => dateKey(plusDays(weekStart, i - 7))));
+    const activeIds = new Set(employees.map((employee) => employee.id));
+    return previousShifts.filter((shift) => keys.has(dateKey(new Date(shift.starts_at))) && activeIds.has(shift.employee_id));
+  }, [previousShifts, weekStart, employees]);
+
+  async function copyPreviousWeek() {
+    // Décale chaque horaire de 7 jours en heure locale (gère le changement d'heure)
+    const plusWeek = (iso: string) => { const d = new Date(iso); d.setDate(d.getDate() + 7); return d.toISOString(); };
+    const existing = new Set(weekShifts.map((shift) => `${shift.employee_id}|${new Date(shift.starts_at).getTime()}`));
+    const copies = previousWeekShifts
+      .map((shift) => ({ employee_id: shift.employee_id, starts_at: plusWeek(shift.starts_at), ends_at: plusWeek(shift.ends_at), notes: shift.notes, status: "draft" as const }))
+      .filter((shift) => !existing.has(`${shift.employee_id}|${new Date(shift.starts_at).getTime()}`));
+    if (!copies.length) { setNotice({ type: "error", text: "Rien à copier : tous les horaires de la semaine précédente sont déjà présents." }); return; }
+    const question = weekShifts.length
+      ? `Cette semaine contient déjà ${weekShifts.length} horaire(s). Ajouter ${copies.length} horaire(s) copié(s) de la semaine précédente, en brouillon ?`
+      : `Copier ${copies.length} horaire(s) de la semaine précédente, en brouillon ?`;
+    if (!window.confirm(question)) return;
+    setBusy(true); setNotice(null);
+    const response = await fetch("/api/admin/staff-shifts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ shifts: copies }) });
+    const result = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) { setNotice({ type: "error", text: result.error || "Copie impossible." }); return; }
+    setNotice({ type: "success", text: `${result.created ?? copies.length} horaire(s) copié(s) en brouillon. Vérifie-les puis clique sur « Publier la semaine ».` });
+    router.refresh();
+  }
+
+  async function publishWeek() {
+    if (!drafts.length) return;
+    if (!window.confirm(`Publier ${drafts.length} horaire(s) ? Ils deviendront visibles par les salariés concernés.`)) return;
+    setBusy(true); setNotice(null);
+    const response = await fetch("/api/admin/staff-shifts", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "publish", ids: drafts.map((shift) => shift.id) }) });
+    const result = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) { setNotice({ type: "error", text: result.error || "Publication impossible." }); return; }
+    setNotice({ type: "success", text: `${result.published ?? drafts.length} horaire(s) publié(s). Pense à envoyer le planning par e-mail depuis « Synthèse e-mail ».` });
+    router.refresh();
+  }
 
   function openNew(date: Date) {
     setEditing(null);
@@ -88,13 +138,19 @@ export default function StaffCalendar({ initialWeek, employees, shifts, extras }
     <section className="rounded-2xl border border-stone-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 p-4 sm:p-5">
         <div className="flex items-center gap-2">
-          <button onClick={() => setWeek(dateKey(plusDays(weekStart, -7)))} className="rounded-lg border px-3 py-2 text-sm hover:bg-stone-50" aria-label="Semaine précédente">‹</button>
-          <button onClick={() => setWeek(dateKey(new Date()))} className="rounded-lg border px-3 py-2 text-sm hover:bg-stone-50">Aujourd'hui</button>
-          <button onClick={() => setWeek(dateKey(plusDays(weekStart, 7)))} className="rounded-lg border px-3 py-2 text-sm hover:bg-stone-50" aria-label="Semaine suivante">›</button>
+          <button onClick={() => goToWeek(plusDays(weekStart, -7))} disabled={navigating} className="rounded-lg border px-3 py-2 text-sm hover:bg-stone-50 disabled:opacity-50" aria-label="Semaine précédente">‹</button>
+          <button onClick={() => goToWeek(new Date())} disabled={navigating} className="rounded-lg border px-3 py-2 text-sm hover:bg-stone-50 disabled:opacity-50">Aujourd'hui</button>
+          <button onClick={() => goToWeek(plusDays(weekStart, 7))} disabled={navigating} className="rounded-lg border px-3 py-2 text-sm hover:bg-stone-50 disabled:opacity-50" aria-label="Semaine suivante">›</button>
         </div>
-        <h2 className="text-base font-semibold capitalize text-stone-800">{weekLabel(weekStart)}</h2>
-        <button onClick={() => openNew(weekStart)} disabled={!employees.length} className="rounded-full bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-40">+ Ajouter un horaire</button>
+        <h2 className="text-base font-semibold capitalize text-stone-800">{weekLabel(weekStart)}{navigating && <span className="ml-2 text-xs font-normal normal-case text-stone-400">Chargement…</span>}</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => void copyPreviousWeek()} disabled={busy || navigating || !previousWeekShifts.length} title={previousWeekShifts.length ? `${previousWeekShifts.length} horaire(s) la semaine précédente` : "Aucun horaire la semaine précédente"} className="rounded-full border border-stone-300 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40">Copier la semaine précédente</button>
+          <button onClick={() => void publishWeek()} disabled={busy || navigating || !drafts.length} className="rounded-full border border-emerald-800 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:border-stone-300 disabled:text-stone-400">{drafts.length ? `Publier la semaine (${drafts.length})` : weekShifts.length ? "Semaine publiée ✓" : "Rien à publier"}</button>
+          <button onClick={() => openNew(weekStart)} disabled={!employees.length} className="rounded-full bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-40">+ Ajouter un horaire</button>
+        </div>
       </div>
+      {drafts.length > 0 && !notice && <p className="border-b border-amber-100 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{drafts.length} horaire(s) en brouillon cette semaine : les salariés ne les voient pas encore.</p>}
+      {notice && <p role="status" className={`border-b px-4 py-2.5 text-sm ${notice.type === "success" ? "border-emerald-100 bg-emerald-50 text-emerald-900" : "border-red-100 bg-red-50 text-red-800"}`}>{notice.text}</p>}
 
       {!employees.length ? (
         <div className="p-10 text-center">

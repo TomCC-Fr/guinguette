@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createServerClient } from "@/lib/supabase-server";
 import { getStaffRole } from "@/lib/staff-auth";
 import StaffCalendar from "./StaffCalendar";
+import { dropExtrasWithShift } from "@/lib/staff-extras";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,11 @@ export default async function AdminStaffPlanningPage({
   weekEnd.setDate(weekEnd.getDate() + 7);
 
   const supabase = await createServerClient();
-  const [{ data: employees, error: employeesError }, { data: shifts, error: shiftsError }, { data: extras, error: extrasError }] =
+  const prevWeekStart = new Date(weekStart);
+  prevWeekStart.setDate(prevWeekStart.getDate() - 7);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  const [{ data: employees, error: employeesError }, { data: shifts, error: shiftsError }, { data: extras, error: extrasError }, { data: previousShifts }] =
     await Promise.all([
       supabase
         .from("staff_employees")
@@ -53,7 +58,17 @@ export default async function AdminStaffPlanningPage({
         .gte("starts_at", new Date(weekStart.getTime() - 24 * 60 * 60 * 1000).toISOString())
         .lt("starts_at", new Date(weekEnd.getTime() + 24 * 60 * 60 * 1000).toISOString())
         .order("starts_at"),
+      // Semaine précédente (marge d'un jour pour les fuseaux), pour « Copier la semaine précédente »
+      supabase
+        .from("staff_shifts")
+        .select("id, employee_id, starts_at, ends_at, status, notes")
+        .gte("starts_at", new Date(prevWeekStart.getTime() - DAY).toISOString())
+        .lt("starts_at", new Date(weekStart.getTime() + DAY).toISOString())
+        .neq("status", "cancelled")
+        .order("starts_at"),
     ]);
+
+  const legacyExtras = await dropExtrasWithShift(supabase, extras ?? [], (extra) => extra.assigned_employee_id);
 
   return (
     <main className="min-h-screen bg-[#f8f7f3] px-3 py-8 sm:px-6">
@@ -72,7 +87,8 @@ export default async function AdminStaffPlanningPage({
           initialWeek={toDateInput(weekStart)}
           employees={employees ?? []}
           shifts={shifts ?? []}
-          extras={(extras ?? []).filter((extra) => extra.assigned_employee_id).map((extra) => ({ ...extra, employee_id: extra.assigned_employee_id as string }))}
+          previousShifts={previousShifts ?? []}
+          extras={legacyExtras.filter((extra) => extra.assigned_employee_id).map((extra) => ({ ...extra, employee_id: extra.assigned_employee_id as string }))}
         />
       </div>
     </main>

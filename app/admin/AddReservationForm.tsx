@@ -104,14 +104,14 @@ export default function AddReservationForm({
   }
 
   return (
-    <div className="bg-stone-50 rounded-2xl p-6">
+    <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         className="flex items-center justify-between w-full"
       >
         <span className="font-semibold text-lg">
-          ➕ Ajouter une réservation
+          + Ajouter une réservation (téléphone, sur place…)
         </span>
 
         <ChevronDown

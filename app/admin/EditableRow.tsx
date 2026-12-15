@@ -5,313 +5,123 @@ import { useRouter } from "next/navigation";
 import ProcessButton from "./ProcessButton";
 import CancelButton from "./CancelButton";
 
-function CommentCell({ text }: { text?: string }) {
-  const [open, setOpen] = useState(false);
+type Reservation = {
+  id: string; nom: string; email: string | null; telephone: string | null;
+  heure: string; personnes: number; commentaire: string | null;
+  cancelled: boolean | null; processed: boolean | null;
+};
 
-  if (!text) {
-    return <span className="text-stone-400">-</span>;
-  }
+const input = "w-full rounded-lg border border-stone-300 px-3 py-2 text-sm";
 
-  const isLong = text.length > 40;
-
-  return (
-    <div className="text-xs text-stone-600">
-      {!isLong ? (
-        text
-      ) : (
-        <>
-          <span>
-            {open ? text : text.slice(0, 40) + "..."}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setOpen(!open)}
-            className="ml-2 text-blue-600 underline"
-          >
-            {open ? "Réduire" : "Voir"}
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-export default function EditableRow({
-  reservation,
-}: any) {
+// Une réservation sous forme de carte (lisible sur téléphone comme sur ordinateur)
+export default function EditableRow({ reservation }: { reservation: Reservation }) {
   const router = useRouter();
-
   const [editing, setEditing] = useState(false);
-
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [form, setForm] = useState({
-    ...reservation,
-    commentaire: reservation.commentaire || "",
+    nom: reservation.nom,
+    heure: (reservation.heure ?? "").slice(0, 5),
+    personnes: reservation.personnes,
+    telephone: reservation.telephone ?? "",
+    email: reservation.email ?? "",
+    commentaire: reservation.commentaire ?? "",
   });
 
   const cancelled = Boolean(reservation.cancelled);
   const processed = Boolean(reservation.processed);
 
-  // =========================
-  // SAVE
-  // =========================
   async function save() {
-    const res = await fetch("/api/admin/update", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(form),
-    });
-
-    if (!res.ok) {
-      alert("Erreur lors de la sauvegarde");
+    if (!form.nom.trim() || !form.heure || form.personnes < 1) {
+      setFeedback({ ok: false, text: "Nom, heure et nombre de personnes sont obligatoires." });
       return;
     }
-
+    setBusy(true); setFeedback(null);
+    const res = await fetch("/api/admin/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: reservation.id, ...form }),
+    });
+    setBusy(false);
+    if (!res.ok) { setFeedback({ ok: false, text: "Erreur lors de l'enregistrement." }); return; }
     setEditing(false);
     router.refresh();
   }
 
-  // =========================
-  // RESEND EMAIL
-  // =========================
   async function resendEmail() {
-    const res = await fetch(
-      "/api/admin/resend-email",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          id: reservation.id,
-        }),
-      }
-    );
-
-    const result = await res.json();
-
-    if (!res.ok) {
-      alert(result.error || "Erreur email");
-      return;
-    }
-
-    alert("Email renvoyé ✅");
+    if (!window.confirm(`Renvoyer l'e-mail de confirmation à ${reservation.email} ?`)) return;
+    setBusy(true); setFeedback(null);
+    const res = await fetch("/api/admin/resend-email", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: reservation.id }),
+    });
+    const result = await res.json().catch(() => ({}));
+    setBusy(false);
+    setFeedback(res.ok ? { ok: true, text: "E-mail de confirmation renvoyé." } : { ok: false, text: result.error || "Erreur d'envoi." });
   }
 
-  // =========================
-  // MODE EDITION
-  // =========================
   if (editing && !cancelled) {
     return (
-      <tr className="border-t bg-amber-100">
-        {/* CHECK */}
-        <td></td>
-
-        {/* HEURE */}
-        <td className="p-2">
-          <input
-            value={form.heure}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                heure: e.target.value,
-              })
-            }
-            className="border px-2 py-1 rounded w-full"
-          />
-        </td>
-
-        {/* SERVICE */}
-        <td></td>
-
-        {/* NOM */}
-        <td className="p-2">
-          <input
-            value={form.nom}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                nom: e.target.value,
-              })
-            }
-            className="border px-2 py-1 rounded w-full"
-          />
-        </td>
-
-        {/* PERSONNES */}
-        <td className="p-2">
-          <input
-            type="number"
-            value={form.personnes}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                personnes: Number(
-                  e.target.value
-                ),
-              })
-            }
-            className="border px-2 py-1 rounded w-full"
-          />
-        </td>
-
-        {/* TELEPHONE */}
-        <td className="p-2">
-          <input
-            value={form.telephone || ""}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                telephone:
-                  e.target.value,
-              })
-            }
-            className="border px-2 py-1 rounded w-full"
-          />
-        </td>
-
-        {/* COMMENTAIRE */}
-        <td className="p-2">
-          <textarea
-            value={form.commentaire}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                commentaire:
-                  e.target.value,
-              })
-            }
-            className="border rounded px-2 py-1 w-full text-sm resize-none"
-            rows={2}
-          />
-        </td>
-
-        {/* ACTIONS */}
-        <td className="p-2 flex gap-2">
-          <button
-            onClick={save}
-            className="bg-emerald-600 text-white px-3 py-1 rounded hover:bg-emerald-700 transition"
-          >
-            Sauver
-          </button>
-
-          <button
-            onClick={() =>
-              setEditing(false)
-            }
-            className="bg-stone-200 px-3 py-1 rounded hover:bg-stone-300 transition"
-          >
-            Annuler
-          </button>
-        </td>
-      </tr>
+      <article className="rounded-xl border-2 border-amber-300 bg-amber-50/60 p-4">
+        <div className="grid gap-3 sm:grid-cols-[110px_1fr_110px]">
+          <label className="text-xs font-medium text-stone-600">Heure
+            <input type="time" step={900} value={form.heure} onChange={(e) => setForm({ ...form, heure: e.target.value })} className={`mt-1 ${input}`} />
+          </label>
+          <label className="text-xs font-medium text-stone-600">Nom
+            <input value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} className={`mt-1 ${input}`} />
+          </label>
+          <label className="text-xs font-medium text-stone-600">Personnes
+            <input type="number" min={1} value={form.personnes} onChange={(e) => setForm({ ...form, personnes: Number(e.target.value) })} className={`mt-1 ${input}`} />
+          </label>
+          <label className="text-xs font-medium text-stone-600 sm:col-span-1">Téléphone
+            <input type="tel" value={form.telephone} onChange={(e) => setForm({ ...form, telephone: e.target.value })} className={`mt-1 ${input}`} />
+          </label>
+          <label className="text-xs font-medium text-stone-600 sm:col-span-2">E-mail
+            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={`mt-1 ${input}`} />
+          </label>
+          <label className="text-xs font-medium text-stone-600 sm:col-span-3">Commentaire
+            <textarea rows={2} value={form.commentaire} onChange={(e) => setForm({ ...form, commentaire: e.target.value })} className={`mt-1 resize-none ${input}`} />
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-stone-500">Pour changer la date ou le service, annule cette réservation et crée-en une nouvelle.</p>
+        {feedback && <p className={`mt-2 text-sm ${feedback.ok ? "text-emerald-800" : "text-red-700"}`}>{feedback.text}</p>}
+        <div className="mt-3 flex gap-2">
+          <button onClick={save} disabled={busy} className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Enregistrement…" : "Enregistrer"}</button>
+          <button onClick={() => { setEditing(false); setFeedback(null); }} className="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm">Annuler</button>
+        </div>
+      </article>
     );
   }
 
-  // =========================
-  // STYLE LIGNE
-  // =========================
-  let rowStyle =
-    "hover:bg-stone-50";
-
-  if (cancelled) {
-    rowStyle =
-      "bg-red-50 text-stone-400 line-through";
-  } else if (processed) {
-    rowStyle = "bg-emerald-50";
-  }
-
-  // =========================
-  // MODE NORMAL
-  // =========================
   return (
-    <tr
-      className={`border-t transition ${rowStyle}`}
-    >
-      {/* CHECK */}
-      <td className="p-3">
-        <ProcessButton
-          id={reservation.id}
-          processed={processed}
-          cancelled={cancelled}
-        />
-      </td>
+    <article className={`rounded-xl border p-3 sm:p-4 transition ${cancelled ? "border-stone-200 bg-stone-100/70 opacity-60" : processed ? "border-emerald-200 bg-emerald-50" : "border-stone-200 bg-white shadow-sm"}`}>
+      <div className="flex items-start gap-3">
+        <ProcessButton id={reservation.id} processed={processed} cancelled={cancelled} />
 
-      {/* HEURE */}
-      <td className="p-3 font-medium">
-        {reservation.heure}
-      </td>
+        <div className="w-14 shrink-0 pt-0.5 text-lg font-semibold tabular-nums text-stone-900">{(reservation.heure ?? "").slice(0, 5)}</div>
 
-      {/* SERVICE */}
-      <td className="p-3">
-        {reservation.service ===
-        "MIDI"
-          ? "🌞 MIDI"
-          : "🌙 SOIR"}
-      </td>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={`font-semibold text-stone-900 ${cancelled ? "line-through" : ""}`}>{reservation.nom}</p>
+            <span className="rounded-full bg-stone-900 px-2.5 py-0.5 text-xs font-semibold text-white">{reservation.personnes} pers.</span>
+            {cancelled && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Annulée</span>}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-500">
+            {reservation.telephone ? <a href={`tel:${reservation.telephone.replace(/\s/g, "")}`} className="hover:text-emerald-800 hover:underline">📞 {reservation.telephone}</a> : <span>Pas de téléphone</span>}
+            {reservation.email && <span className="truncate">✉️ {reservation.email}</span>}
+          </div>
+          {reservation.commentaire && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">💬 {reservation.commentaire}</p>
+          )}
+          {feedback && <p className={`mt-2 text-sm ${feedback.ok ? "text-emerald-800" : "text-red-700"}`}>{feedback.text}</p>}
+        </div>
 
-      {/* NOM */}
-      <td className="p-3 font-semibold">
-        {reservation.nom}
-      </td>
-
-      {/* PERSONNES */}
-      <td className="p-3">
-        {reservation.personnes}
-      </td>
-
-      {/* TELEPHONE */}
-      <td className="p-3">
-        {reservation.telephone ||
-          "-"}
-      </td>
-
-      {/* COMMENTAIRE */}
-      <td className="p-3 max-w-[250px]">
-        <CommentCell
-          text={
-            reservation.commentaire
-          }
-        />
-      </td>
-
-      {/* ACTIONS */}
-      <td className="p-3 flex gap-2">
-        <button
-          disabled={cancelled}
-          onClick={() =>
-            setEditing(true)
-          }
-          className={`px-3 py-1 rounded text-sm border transition ${
-            cancelled
-              ? "bg-stone-200 text-stone-500 cursor-not-allowed"
-              : "bg-white hover:bg-stone-100"
-          }`}
-        >
-          Modifier
-        </button>
-
-        <CancelButton
-          id={reservation.id}
-          cancelled={cancelled}
-        />
-
-        <button
-          disabled={cancelled}
-          onClick={resendEmail}
-          className={`px-3 py-1 rounded text-sm transition ${
-            cancelled
-              ? "bg-stone-200 text-stone-500 cursor-not-allowed"
-              : "bg-stone-900 text-white hover:bg-blue-700"
-          }`}
-        >
-          📧 Mail
-        </button>
-
-      </td>
-    </tr>
+        <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+          {!cancelled && <button onClick={() => setEditing(true)} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-50">Modifier</button>}
+          {!cancelled && reservation.email && <button onClick={resendEmail} disabled={busy} title="Renvoyer l'e-mail de confirmation" className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-50 disabled:opacity-50">📧 Renvoyer</button>}
+          <CancelButton id={reservation.id} cancelled={cancelled} name={reservation.nom} />
+        </div>
+      </div>
+    </article>
   );
 }

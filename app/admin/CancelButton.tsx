@@ -1,42 +1,34 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function CancelButton({
-  id,
-  cancelled,
-}: {
-  id: string;
-  cancelled: boolean;
-}) {
+export default function CancelButton({ id, cancelled, name }: { id: string; cancelled: boolean; name?: string }) {
   const router = useRouter();
+  const [busy, setBusy] = useState(false);
 
   async function toggle() {
+    const question = cancelled
+      ? `Réactiver la réservation de ${name ?? "ce client"} ?`
+      : `Annuler la réservation de ${name ?? "ce client"} ? (aucun e-mail n'est envoyé au client)`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
     await fetch("/api/admin/cancel", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id,
-        cancelled: !cancelled,
-      }),
+      body: JSON.stringify({ id, cancelled: !cancelled }),
     });
-
     router.refresh();
+    setBusy(false);
   }
 
   return (
     <button
       onClick={toggle}
-      style={{
-        padding: "6px 12px",
-        borderRadius: 6,
-        border: "1px solid",
-        borderColor: cancelled ? "#059669" : "#dc2626",
-        backgroundColor: cancelled ? "#059669" : "#dc2626",
-        color: "white",
-        fontSize: 14,
-        cursor: "pointer",
-      }}
+      disabled={busy}
+      className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 ${
+        cancelled ? "border-emerald-700 bg-white text-emerald-800 hover:bg-emerald-50" : "border-red-200 bg-white text-red-700 hover:bg-red-50"
+      }`}
     >
       {cancelled ? "Réactiver" : "Annuler"}
     </button>
